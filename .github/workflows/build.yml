@@ -1,0 +1,24 @@
+name: Build TimeVault
+on: [workflow_dispatch, push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Tests
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for ds in json.load(sys.stdin)["devices"].values() for d in ds if d["name"].startswith("iPhone")))')
+          xcodebuild test -scheme TimeVault -destination "platform=iOS Simulator,id=$DEVICE" CODE_SIGNING_ALLOWED=NO
+      - run: xcodebuild -scheme TimeVault -configuration Release -sdk iphoneos -derivedData build CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/TimeVault.app Payload/
+          zip -qry TimeVault.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TimeVault-unsigned
+          path: TimeVault.ipa
